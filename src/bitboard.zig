@@ -1,0 +1,101 @@
+const std = @import("std");
+const defs = @import("./defs.zig");
+
+const Position = defs.Position;
+
+pub const Bitboard = packed struct {
+    bits: u64,
+
+    pub fn init() Bitboard {
+        return Bitboard{
+            .bits = 0,
+        };
+    }
+
+    pub fn set(self: Bitboard, position: Position) Bitboard {
+        var other = self;
+        other.bits |= @as(u64, 1) << @intFromEnum(position);
+        return other;
+    }
+
+    pub fn unset(self: Bitboard, position: Position) Bitboard {
+        var other = self;
+        other.bits &= ~(@as(u64, 1) << @intFromEnum(position));
+        return other;
+    }
+
+    pub fn get(self: Bitboard, position: Position) bool {
+        return (self.bits & @as(u64, 1) << @intFromEnum(position)) != 0;
+    }
+
+    pub fn invert(self: Bitboard) Bitboard {
+        var other = self;
+        other.bits = ~other.bits;
+        return other;
+    }
+
+    pub fn intersect(self: Bitboard, other: Bitboard) Bitboard {
+        var result = self;
+        result.bits = self.bits & other.bits;
+        return result;
+    }
+
+    pub fn union_(self: Bitboard, other: Bitboard) Bitboard {
+        var result = self;
+        result.bits = self.bits | other.bits;
+        return result;
+    }
+
+    pub fn count(self: Bitboard) u8 {
+        return @popCount(self.bits);
+    }
+
+    pub fn isEmpty(self: Bitboard) bool {
+        return self.bits == 0;
+    }
+
+    pub fn lsb(self: Bitboard) ?Position {
+        if (self.isEmpty())
+            return null;
+        return @enumFromInt(@ctz(self.bits));
+    }
+
+    pub fn popLsb(self: Bitboard) ?struct { bitboard: Bitboard, position: Position } {
+        if (self.isEmpty())
+            return null;
+
+        var result = self;
+
+        const pos: Position = @enumFromInt(@ctz(result.bits));
+        result.bits &= result.bits - 1;
+        return .{
+            .bitboard = result,
+            .position = pos,
+        };
+    }
+
+    pub fn print(self: Bitboard) void {
+        for (0..8) |rank| {
+            for (0..8) |file| {
+                if (file == 0) {
+                    std.debug.print(" {d} ", .{8 - rank});
+                }
+                const position: Position = @enumFromInt(rank * 8 + file);
+                const isset: u32 = if (self.get(position)) 1 else 0;
+                std.debug.print(" {d}", .{isset});
+            }
+
+            std.debug.print("\n", .{});
+        }
+
+        std.debug.print("\n    a b c d e f g h\n", .{});
+    }
+};
+
+test "set pop get" {
+    var board = Bitboard.init();
+    board = board.set(Position.a1);
+    try std.testing.expectEqual(board.get(Position.a1), true);
+    board = board.unset(Position.a1);
+    try std.testing.expectEqual(board.get(Position.a1), false);
+}
