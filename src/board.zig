@@ -41,7 +41,7 @@ fn parse_fen_square(board: *Board, x: u8, rank: *u32, file: *u32) !void {
         'k', 'K' => Piece.king,
         else => InvalidFenError.InvalidPiece,
     };
-    const position = Position.fromRankFile(7 - rank.*, file.*);
+    const position = Position.fromRankFile(7 - rank.* + 1, file.* + 1);
     const side_board = board.side_boards.getPtr(side);
     side_board.* = side_board.set(position);
     const side_piece_board = board.side_piece_boards.getPtr(side).getPtr(piece);
@@ -131,8 +131,8 @@ pub const Board = struct {
         const en_passant = try (it.next() orelse InvalidFenError.Incomplete);
 
         if (en_passant[0] != '-') {
-            const ep_file = en_passant[0] - 'a';
-            const ep_rank = en_passant[1] - '1';
+            const ep_file = en_passant[0] - 'a' + 1;
+            const ep_rank = en_passant[1] - '0';
 
             board.en_passant = Position.fromRankFile(ep_rank, ep_file);
         }
@@ -147,7 +147,7 @@ pub const Board = struct {
         return board;
     }
 
-    pub fn dump(self: Board) void {
+    pub fn dump(self: *const Board) void {
         for (self.side_boards.values) |board| {
             board.print();
         }

@@ -68,22 +68,35 @@ pub const Position = enum(u6) {
     h1,
 
     pub fn getRank(self: Position) u32 {
-        return (64 - @as(u32, @intFromEnum(self))) / 8;
+        return 8 - (@as(u32, @intFromEnum(self)) / 8);
+    }
+
+    pub fn getFile(self: Position) u32 {
+        const numeric = @as(u32, @intFromEnum(self));
+        return (numeric % 8) + 1;
     }
 
     pub fn fromRankFile(rank: u32, file: u32) Position {
-        const conv = (7 - rank) * 8 + file;
+        const conv = (7 - (rank - 1)) * 8 + (file - 1);
         return @enumFromInt(conv);
     }
 };
 
 test "rank and file to position" {
-    try std.testing.expectEqual(Position.a1, Position.fromRankFile(0, 0));
+    try std.testing.expectEqual(Position.a1, Position.fromRankFile(1, 1));
 }
 
 test "getRank" {
     try std.testing.expectEqual(Position.a1.getRank(), 1);
     try std.testing.expectEqual(Position.a2.getRank(), 2);
+    try std.testing.expectEqual(Position.h8.getRank(), 8);
+}
+
+test "getFile" {
+    try std.testing.expectEqual(Position.a1.getFile(), 1);
+    try std.testing.expectEqual(Position.a2.getFile(), 1);
+    try std.testing.expectEqual(Position.b1.getFile(), 2);
+    try std.testing.expectEqual(Position.h1.getFile(), 8);
 }
 
 pub const Piece = enum {

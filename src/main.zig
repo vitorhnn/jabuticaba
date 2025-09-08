@@ -12,5 +12,5 @@ pub fn main() !void {
     var list = std.ArrayList(movegen.Move).init(gpa.allocator());
     defer list.deinit();
 
-    try movegen.movegen(board, &list);
+    try movegen.movegen(&board, &list);
 }
