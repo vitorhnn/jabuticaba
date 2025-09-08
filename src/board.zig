@@ -7,9 +7,6 @@ const Piece = defs.Piece;
 const Side = defs.Side;
 const Position = defs.Position;
 
-const PieceCount = @typeInfo(Piece).@"enum".fields.len;
-const SideCount = @typeInfo(Side).@"enum".fields.len;
-
 const InvalidFenError = error{
     InvalidPiece,
     IncompleteRank,
