@@ -108,7 +108,7 @@ fn pawnMovegen(board: *const Board, occupancy: Bitboard, opponent_board: Bitboar
 
         const source_rank = source_pos.getRank();
 
-        const promoting = (side == .white and source_rank == 7) or (side == .black and source_rank == 2);
+        const promoting = (side == .white and source_rank == 6) or (side == .black and source_rank == 1);
 
         if (!occupancy.get(forward_pos)) {
             if (promoting) {
@@ -211,6 +211,12 @@ test "pawn tests" {
     board = try Board.fromFen("4k3/8/8/8/5p2/4PPP1/8/4K3 b - - 0 1");
     try movegen(&board, &list);
     try std.testing.expectEqual(2, list.items.len);
+    list.deinit();
+
+    list = std.ArrayList(Move).init(gpa.allocator());
+    board = try Board.fromFen("4k3/7P/8/8/8/8/8/4K3 w - - 0 1");
+    try movegen(&board, &list);
+    try std.testing.expectEqual(4, list.items.len);
     list.deinit();
 }
 
