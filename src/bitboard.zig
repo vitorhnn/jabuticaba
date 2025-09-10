@@ -12,6 +12,12 @@ pub const Bitboard = packed struct {
         };
     }
 
+    pub fn fromBits(bits: u64) Bitboard {
+        return Bitboard{
+            .bits = bits,
+        };
+    }
+
     pub fn set(self: Bitboard, position: Position) Bitboard {
         var other = self;
         other.bits |= @as(u64, 1) << @intFromEnum(position);
@@ -74,13 +80,27 @@ pub const Bitboard = packed struct {
         };
     }
 
+    pub fn fileBitboard(file: u6) Bitboard {
+        const file1Bits: u64 = 0x101010101010101;
+
+        return Bitboard.fromBits(file1Bits << (file));
+    }
+
+    pub fn rankBitboard(rank: u6) Bitboard {
+        const rank1Bitboard: u64 = 0xff;
+
+        return Bitboard.fromBits(rank1Bitboard << (rank * 8));
+    }
+
     pub fn print(self: Bitboard) void {
-        for (0..8) |rank| {
+        var rank: usize = 8;
+        while (rank > 0) {
+            rank -= 1;
             for (0..8) |file| {
                 if (file == 0) {
-                    std.debug.print(" {d} ", .{8 - rank});
+                    std.debug.print(" {d} ", .{rank + 1});
                 }
-                const position: Position = @enumFromInt(rank * 8 + file);
+                const position = Position.fromFileRank(@intCast(file), @intCast(rank));
                 const isset: u32 = if (self.get(position)) 1 else 0;
                 std.debug.print(" {d}", .{isset});
             }
@@ -98,4 +118,12 @@ test "set pop get" {
     try std.testing.expectEqual(board.get(Position.a1), true);
     board = board.unset(Position.a1);
     try std.testing.expectEqual(board.get(Position.a1), false);
+}
+
+test "rank and file bitboard helpers" {
+    var board = Bitboard.fileBitboard(1);
+    try std.testing.expectEqual(true, board.get(Position.b3));
+
+    board = Bitboard.rankBitboard(1);
+    try std.testing.expectEqual(true, board.get(Position.b2));
 }

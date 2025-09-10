@@ -16,12 +16,12 @@ const InvalidFenError = error{
     InvalidCastlingRights,
 };
 
-fn parse_fen_square(board: *Board, x: u8, rank: *u32, file: *u32) !void {
+fn parse_fen_square(board: *Board, x: u8, rank: *u6, file: *u6) !void {
     const side = if (std.ascii.isUpper(x)) Side.white else Side.black;
 
     const piece = try switch (x) {
         '0'...'8' => {
-            file.* += x - '0';
+            file.* += @intCast(x - '0');
             return;
         },
         '/' => {
@@ -41,7 +41,7 @@ fn parse_fen_square(board: *Board, x: u8, rank: *u32, file: *u32) !void {
         'k', 'K' => Piece.king,
         else => InvalidFenError.InvalidPiece,
     };
-    const position = Position.fromRankFile(7 - rank.* + 1, file.* + 1);
+    const position = Position.fromFileRank(file.*, 7 - rank.*);
     const side_board = board.side_boards.getPtr(side);
     side_board.* = side_board.set(position);
     const side_piece_board = board.side_piece_boards.getPtr(side).getPtr(piece);
@@ -86,8 +86,8 @@ pub const Board = struct {
     }
 
     pub fn fromFen(fen: []const u8) !Board {
-        var rank: u32 = 0;
-        var file: u32 = 0;
+        var rank: u6 = 0;
+        var file: u6 = 0;
         var board = Board.init();
 
         var it = std.mem.splitScalar(u8, fen, ' ');
@@ -131,10 +131,10 @@ pub const Board = struct {
         const en_passant = try (it.next() orelse InvalidFenError.Incomplete);
 
         if (en_passant[0] != '-') {
-            const ep_file = en_passant[0] - 'a' + 1;
-            const ep_rank = en_passant[1] - '0';
+            const ep_file: u6 = @intCast(en_passant[0] - 'a');
+            const ep_rank: u6 = @intCast(en_passant[1] - '1');
 
-            board.en_passant = Position.fromRankFile(ep_rank, ep_file);
+            board.en_passant = Position.fromFileRank(ep_file, ep_rank);
         }
 
         const halfmove_clock = try (it.next() orelse InvalidFenError.Incomplete);

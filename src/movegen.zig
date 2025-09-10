@@ -22,44 +22,71 @@ pub const Move = packed struct {
 };
 
 fn genPawnAttacks() EnumArray(Side, EnumArray(Position, Bitboard)) {
-    @setEvalBranchQuota(2000);
+    @setEvalBranchQuota(4000);
     var output = EnumArray(Side, EnumArray(Position, Bitboard)).initFill(.initFill(Bitboard.init()));
+
+    const white_offsets = .{
+        .{ -1, 1 },
+        .{ 1, 1 },
+    };
+
+    const black_offsets = .{
+        .{ -1, -1 },
+        .{ 1, -1 },
+    };
+
     for (std.enums.values(Position)) |position| {
-        const file = position.getFile();
-        const rank = position.getRank();
         var black_bitboard = Bitboard.init();
         var white_bitboard = Bitboard.init();
 
-        // not 'A'
-        if (file != 1) {
-            if (rank != 8) {
-                white_bitboard = white_bitboard.set(Position.fromRankFile(rank + 1, file - 1));
-            }
-
-            if (rank != 1) {
-                black_bitboard = black_bitboard.set(Position.fromRankFile(rank - 1, file - 1));
+        for (white_offsets) |offset| {
+            if (position.tryOffset(offset[0], offset[1])) |new_pos| {
+                white_bitboard = white_bitboard.set(new_pos);
             }
         }
 
-        // not 'H'
-        if (file != 8) {
-            if (rank != 8) {
-                white_bitboard = white_bitboard.set(Position.fromRankFile(rank + 1, file + 1));
-            }
-
-            if (rank != 1) {
-                black_bitboard = black_bitboard.set(Position.fromRankFile(rank - 1, file + 1));
+        for (black_offsets) |offset| {
+            if (position.tryOffset(offset[0], offset[1])) |new_pos| {
+                black_bitboard = black_bitboard.set(new_pos);
             }
         }
 
         output.getPtr(.white).set(position, white_bitboard);
         output.getPtr(.black).set(position, black_bitboard);
     }
+
     return output;
 }
 
-var knight_attacks: std.enums.EnumArray(Position, Bitboard) = .initFill(Bitboard.init());
+fn genKnightAttacks() EnumArray(Position, Bitboard) {
+    @setEvalBranchQuota(4000);
+    var output = EnumArray(Position, Bitboard).initFill(Bitboard.init());
 
+    const offsets = .{
+        .{ -2, -1 },
+        .{ -2, 1 },
+        .{ -1, -2 },
+        .{ -1, 2 },
+        .{ 1, -2 },
+        .{ 1, 2 },
+        .{ 2, -1 },
+        .{ 2, 1 },
+    };
+
+    for (std.enums.values(Position)) |position| {
+        var bitboard = Bitboard.init();
+        for (offsets) |offset| {
+            if (position.tryOffset(offset[0], offset[1])) |new_pos| {
+                bitboard = bitboard.set(new_pos);
+            }
+        }
+        output.set(position, bitboard);
+    }
+
+    return output;
+}
+
+const knight_attacks = genKnightAttacks();
 const pawn_attacks = genPawnAttacks();
 
 fn addPromotions(move_list: *std.ArrayList(Move), from: Position, to: Position) !void {
@@ -75,10 +102,9 @@ fn pawnMovegen(board: *const Board, occupancy: Bitboard, opponent_board: Bitboar
     while (pawns.popLsb()) |result| {
         pawns = result.bitboard;
         const source_pos = result.position;
-        const numeric_pos = @intFromEnum(source_pos);
 
-        const forward: i32 = if (side == .white) -8 else 8;
-        const forward_pos: Position = @enumFromInt(numeric_pos + forward);
+        const forward: i8 = if (side == .white) 1 else -1;
+        const forward_pos = source_pos.tryOffset(0, forward) orelse unreachable;
 
         const source_rank = source_pos.getRank();
 
@@ -90,8 +116,8 @@ fn pawnMovegen(board: *const Board, occupancy: Bitboard, opponent_board: Bitboar
             } else {
                 try move_list.append(Move{ .from = source_pos, .to = forward_pos, .promote_to = .none });
 
-                if (side == .white and source_rank == 2 or side == .black and source_rank == 7) {
-                    const doublemove_pos: Position = @enumFromInt(numeric_pos + forward + forward);
+                if (side == .white and source_rank == 1 or side == .black and source_rank == 6) {
+                    const doublemove_pos = forward_pos.tryOffset(0, forward) orelse unreachable;
 
                     if (!occupancy.get(doublemove_pos)) {
                         try move_list.append(Move{ .from = source_pos, .to = doublemove_pos, .promote_to = .none });
@@ -114,7 +140,40 @@ fn pawnMovegen(board: *const Board, occupancy: Bitboard, opponent_board: Bitboar
         }
     }
 
-    // TODO: en passant
+    pawns = board.side_piece_boards.getPtrConst(side).getPtrConst(Piece.pawn).*;
+    if (board.en_passant) |en_passant| {
+        const rank_offset: i8 = if (side == .white) -1 else 1;
+
+        if (en_passant.tryOffset(-1, rank_offset)) |left| {
+            if (pawns.get(left)) {
+                try move_list.append(Move{ .from = left, .to = en_passant, .promote_to = .none });
+            }
+        }
+
+        if (en_passant.tryOffset(1, rank_offset)) |right| {
+            if (pawns.get(right)) {
+                try move_list.append(Move{ .from = right, .to = en_passant, .promote_to = .none });
+            }
+        }
+    }
+}
+
+fn knightMovegen(board: *const Board, move_list: *std.ArrayList(Move)) !void {
+    const side = board.side_move;
+    var knights = board.side_piece_boards.getPtrConst(side).get(.knight);
+
+    while (knights.popLsb()) |result| {
+        knights = result.bitboard;
+        const position = result.position;
+
+        var attacks = knight_attacks.get(position).intersect(board.side_boards.get(side).invert());
+        while (attacks.popLsb()) |attack| {
+            attacks = attack.bitboard;
+            const attack_pos = attack.position;
+
+            try move_list.append(Move{ .from = position, .to = attack_pos, .promote_to = .none });
+        }
+    }
 }
 
 // Pseudo legal movegen
@@ -123,6 +182,7 @@ pub fn movegen(board: *const Board, move_list: *std.ArrayList(Move)) !void {
     const opponent_board = board.side_boards.getPtrConst(board.side_move.opposite()).*;
 
     try pawnMovegen(board, occupancy, opponent_board, move_list);
+    try knightMovegen(board, move_list);
 }
 
 test "pawn tests" {
@@ -151,5 +211,30 @@ test "pawn tests" {
     board = try Board.fromFen("4k3/8/8/8/5p2/4PPP1/8/4K3 b - - 0 1");
     try movegen(&board, &list);
     try std.testing.expectEqual(2, list.items.len);
+    list.deinit();
+}
+
+test "knight tests" {
+    var gpa = std.heap.GeneralPurposeAllocator(.{}).init;
+    var list = std.ArrayList(Move).init(gpa.allocator());
+
+    var board = try Board.fromFen("7k/8/8/4n3/8/8/8/K7 b - - 0 1");
+    try movegen(&board, &list);
+    try std.testing.expectEqual(8, list.items.len);
+
+    list.deinit();
+    list = std.ArrayList(Move).init(gpa.allocator());
+
+    board = try Board.fromFen("7k/8/8/4n3/6p1/6P1/8/K7 b - - 0 1");
+    try movegen(&board, &list);
+    try std.testing.expectEqual(7, list.items.len);
+
+    list.deinit();
+    list = std.ArrayList(Move).init(gpa.allocator());
+
+    board = try Board.fromFen("n6k/8/8/8/8/8/8/K7 b - - 0 1");
+    try movegen(&board, &list);
+    try std.testing.expectEqual(2, list.items.len);
+
     list.deinit();
 }
