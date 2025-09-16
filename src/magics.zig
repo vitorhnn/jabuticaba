@@ -9,12 +9,17 @@ const MagicEntry = struct {
     offset: u32,
 };
 
+const edgesBitboard = Bitboard.fileBitboard(0)
+    .union_(Bitboard.fileBitboard(7))
+    .union_(Bitboard.rankBitboard(0))
+    .union_(Bitboard.rankBitboard(7));
+
 fn getRookBlockers(position: Position) Bitboard {
     @setEvalBranchQuota(2000);
     const fileBitboard = Bitboard.fileBitboard(position.getFile());
     const rankBitboard = Bitboard.rankBitboard(position.getRank());
 
-    const notEdgesBitboard = (Bitboard.fileBitboard(0).union_(Bitboard.fileBitboard(7)).union_(Bitboard.rankBitboard(0)).union_(Bitboard.rankBitboard(7))).invert();
+    const notEdgesBitboard = edgesBitboard.invert();
 
     const notPositionBitboard = Bitboard.init().set(position).invert();
 
@@ -106,10 +111,113 @@ fn genRookMagics() std.EnumArray(Position, MagicEntry) {
     return output;
 }
 
+fn getBishopBlockers(position: Position) Bitboard {
+    @setEvalBranchQuota(5000);
+    var rays = Bitboard.init();
+
+    const deltas = .{
+        .{ -1, -1 },
+        .{ -1, 1 },
+        .{ 1, -1 },
+        .{ 1, 1 },
+    };
+
+    inline for (deltas) |delta| {
+        var delta_pos = position;
+        while (delta_pos.tryOffset(delta[0], delta[1])) |dp| : (delta_pos = dp) {
+            rays = rays.set(dp);
+        }
+    }
+
+    return rays.intersect(edgesBitboard.invert());
+}
+
+fn genBishopMagics() std.EnumArray(Position, MagicEntry) {
+    var output = std.EnumArray(Position, MagicEntry).initUndefined();
+
+    const magics = .{
+        .{ 0xa7020080601803d8, 60984 },
+        .{ 0x13802040400801f1, 66046 },
+        .{ 0x0a0080181001f60c, 32910 },
+        .{ 0x1840802004238008, 16369 },
+        .{ 0xc03fe00100000000, 42115 },
+        .{ 0x24c00bffff400000, 835 },
+        .{ 0x0808101f40007f04, 18910 },
+        .{ 0x100808201ec00080, 25911 },
+        .{ 0xffa2feffbfefb7ff, 63301 },
+        .{ 0x083e3ee040080801, 16063 },
+        .{ 0xc0800080181001f8, 17481 },
+        .{ 0x0440007fe0031000, 59361 },
+        .{ 0x2010007ffc000000, 18735 },
+        .{ 0x1079ffe000ff8000, 61249 },
+        .{ 0x3c0708101f400080, 68938 },
+        .{ 0x080614080fa00040, 61791 },
+        .{ 0x7ffe7fff817fcff9, 21893 },
+        .{ 0x7ffebfffa01027fd, 62068 },
+        .{ 0x53018080c00f4001, 19829 },
+        .{ 0x407e0001000ffb8a, 26091 },
+        .{ 0x201fe000fff80010, 15815 },
+        .{ 0xffdfefffde39ffef, 16419 },
+        .{ 0xcc8808000fbf8002, 59777 },
+        .{ 0x7ff7fbfff8203fff, 16288 },
+        .{ 0x8800013e8300c030, 33235 },
+        .{ 0x0420009701806018, 15459 },
+        .{ 0x7ffeff7f7f01f7fd, 15863 },
+        .{ 0x8700303010c0c006, 75555 },
+        .{ 0xc800181810606000, 79445 },
+        .{ 0x20002038001c8010, 15917 },
+        .{ 0x087ff038000fc001, 8512 },
+        .{ 0x00080c0c00083007, 73069 },
+        .{ 0x00000080fc82c040, 16078 },
+        .{ 0x000000407e416020, 19168 },
+        .{ 0x00600203f8008020, 11056 },
+        .{ 0xd003fefe04404080, 62544 },
+        .{ 0xa00020c018003088, 80477 },
+        .{ 0x7fbffe700bffe800, 75049 },
+        .{ 0x107ff00fe4000f90, 32947 },
+        .{ 0x7f8fffcff1d007f8, 59172 },
+        .{ 0x0000004100f88080, 55845 },
+        .{ 0x00000020807c4040, 61806 },
+        .{ 0x00000041018700c0, 73601 },
+        .{ 0x0010000080fc4080, 15546 },
+        .{ 0x1000003c80180030, 45243 },
+        .{ 0xc10000df80280050, 20333 },
+        .{ 0xffffffbfeff80fdc, 33402 },
+        .{ 0x000000101003f812, 25917 },
+        .{ 0x0800001f40808200, 32875 },
+        .{ 0x084000101f3fd208, 4639 },
+        .{ 0x080000000f808081, 17077 },
+        .{ 0x0004000008003f80, 62324 },
+        .{ 0x08000001001fe040, 18159 },
+        .{ 0x72dd000040900a00, 61436 },
+        .{ 0xfffffeffbfeff81d, 57073 },
+        .{ 0xcd8000200febf209, 61025 },
+        .{ 0x100000101ec10082, 81259 },
+        .{ 0x7fbaffffefe0c02f, 64083 },
+        .{ 0x7f83fffffff07f7f, 56114 },
+        .{ 0xfff1fffffff7ffc1, 57058 },
+        .{ 0x0878040000ffe01f, 58912 },
+        .{ 0x945e388000801012, 22194 },
+        .{ 0x0840800080200fda, 70880 },
+        .{ 0x100000c05f582008, 11140 },
+    };
+
+    for (std.enums.values(Position), 0..) |position, i| {
+        output.set(position, MagicEntry{
+            .mask = getBishopBlockers(position).invert(),
+            .magic = magics[i][0],
+            .offset = magics[i][1],
+        });
+    }
+
+    return output;
+}
+
 const rook_magics = genRookMagics();
+const bishop_magics = genBishopMagics();
 
 test "dog" {
     for (std.enums.values(Position)) |position| {
-        std.debug.print("{any}\n", .{rook_magics.get(position)});
+        std.debug.print("{any}\n", .{bishop_magics.get(position)});
     }
 }
