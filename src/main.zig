@@ -9,8 +9,8 @@ pub fn main() !void {
     var board = try Board.fromFen(defs.startingFen);
     board.dump();
 
-    var list = std.ArrayList(movegen.Move).init(gpa.allocator());
-    defer list.deinit();
+    var list = std.ArrayList(movegen.Move).empty;
+    defer list.deinit(gpa.allocator());
 
-    try movegen.movegen(&board, &list);
+    try movegen.movegen(&board, gpa.allocator(), &list);
 }

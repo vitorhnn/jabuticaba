@@ -7,6 +7,7 @@ const Piece = defs.Piece;
 const Side = defs.Side;
 const Bitboard = @import("./bitboard.zig").Bitboard;
 const EnumArray = std.EnumArray;
+const Allocator = std.mem.Allocator;
 
 pub const Promotion = enum(u3) {
     none,
@@ -119,11 +120,11 @@ const knight_attacks = genKnightAttacks();
 const pawn_attacks = genPawnAttacks();
 const king_attacks = genKingAttacks();
 
-fn addPromotions(move_list: *std.ArrayList(Move), from: Position, to: Position) !void {
-    try move_list.append(Move{ .from = from, .to = to, .promote_to = .knight });
-    try move_list.append(Move{ .from = from, .to = to, .promote_to = .bishop });
-    try move_list.append(Move{ .from = from, .to = to, .promote_to = .rook });
-    try move_list.append(Move{ .from = from, .to = to, .promote_to = .queen });
+fn addPromotions(move_list: *std.ArrayList(Move), from: Position, to: Position) void {
+    move_list.appendAssumeCapacity(Move{ .from = from, .to = to, .promote_to = .knight });
+    move_list.appendAssumeCapacity(Move{ .from = from, .to = to, .promote_to = .bishop });
+    move_list.appendAssumeCapacity(Move{ .from = from, .to = to, .promote_to = .rook });
+    move_list.appendAssumeCapacity(Move{ .from = from, .to = to, .promote_to = .queen });
 }
 
 fn pawnMovegen(board: *const Board, occupancy: Bitboard, move_list: *std.ArrayList(Move)) !void {
@@ -140,15 +141,15 @@ fn pawnMovegen(board: *const Board, occupancy: Bitboard, move_list: *std.ArrayLi
 
         if (!occupancy.get(forward_pos)) {
             if (promoting) {
-                try addPromotions(move_list, source_pos, forward_pos);
+                addPromotions(move_list, source_pos, forward_pos);
             } else {
-                try move_list.append(Move{ .from = source_pos, .to = forward_pos, .promote_to = .none });
+                move_list.appendAssumeCapacity(Move{ .from = source_pos, .to = forward_pos, .promote_to = .none });
 
                 if (side == .white and source_rank == 1 or side == .black and source_rank == 6) {
                     const doublemove_pos = forward_pos.tryOffset(0, forward) orelse unreachable;
 
                     if (!occupancy.get(doublemove_pos)) {
-                        try move_list.append(Move{ .from = source_pos, .to = doublemove_pos, .promote_to = .none });
+                        move_list.appendAssumeCapacity(Move{ .from = source_pos, .to = doublemove_pos, .promote_to = .none });
                     }
                 }
             }
@@ -160,9 +161,9 @@ fn pawnMovegen(board: *const Board, occupancy: Bitboard, move_list: *std.ArrayLi
         var attack_targets_iter = attack_targets.popLsbIter();
         while (attack_targets_iter.next()) |attack_pos| {
             if (promoting) {
-                try addPromotions(move_list, source_pos, attack_pos);
+                addPromotions(move_list, source_pos, attack_pos);
             } else {
-                try move_list.append(Move{ .from = source_pos, .to = attack_pos, .promote_to = .none });
+                move_list.appendAssumeCapacity(Move{ .from = source_pos, .to = attack_pos, .promote_to = .none });
             }
         }
     }
@@ -172,13 +173,13 @@ fn pawnMovegen(board: *const Board, occupancy: Bitboard, move_list: *std.ArrayLi
 
         if (en_passant.tryOffset(-1, rank_offset)) |left| {
             if (pawns.get(left)) {
-                try move_list.append(Move{ .from = left, .to = en_passant, .promote_to = .none });
+                move_list.appendAssumeCapacity(Move{ .from = left, .to = en_passant, .promote_to = .none });
             }
         }
 
         if (en_passant.tryOffset(1, rank_offset)) |right| {
             if (pawns.get(right)) {
-                try move_list.append(Move{ .from = right, .to = en_passant, .promote_to = .none });
+                move_list.appendAssumeCapacity(Move{ .from = right, .to = en_passant, .promote_to = .none });
             }
         }
     }
@@ -192,7 +193,7 @@ fn knightMovegen(board: *const Board, not_us: Bitboard, move_list: *std.ArrayLis
         const attacks = knight_attacks.get(position).intersect(not_us);
         var attacks_iter = attacks.popLsbIter();
         while (attacks_iter.next()) |attack_pos| {
-            try move_list.append(Move{ .from = position, .to = attack_pos, .promote_to = .none });
+            move_list.appendAssumeCapacity(Move{ .from = position, .to = attack_pos, .promote_to = .none });
         }
     }
 }
@@ -206,7 +207,7 @@ fn bishopMovegen(board: *const Board, occupancy: Bitboard, not_us: Bitboard, mov
         var attacks_iter = attacks.popLsbIter();
 
         while (attacks_iter.next()) |attack_position| {
-            try move_list.append(Move{ .from = position, .to = attack_position, .promote_to = .none });
+            move_list.appendAssumeCapacity(Move{ .from = position, .to = attack_position, .promote_to = .none });
         }
     }
 }
@@ -220,7 +221,7 @@ fn rookMovegen(board: *const Board, occupancy: Bitboard, not_us: Bitboard, move_
         var attacks_iter = attacks.popLsbIter();
 
         while (attacks_iter.next()) |attack_position| {
-            try move_list.append(Move{ .from = position, .to = attack_position, .promote_to = .none });
+            move_list.appendAssumeCapacity(Move{ .from = position, .to = attack_position, .promote_to = .none });
         }
     }
 }
@@ -235,7 +236,7 @@ fn queenMovegen(board: *const Board, occupancy: Bitboard, not_us: Bitboard, move
         var attacks_iter = bishop_attacks.union_(rook_attacks).intersect(not_us).popLsbIter();
 
         while (attacks_iter.next()) |attack_position| {
-            try move_list.append(Move{ .from = position, .to = attack_position, .promote_to = .none });
+            move_list.appendAssumeCapacity(Move{ .from = position, .to = attack_position, .promote_to = .none });
         }
     }
 }
@@ -247,16 +248,18 @@ fn kingMovegen(board: *const Board, not_us: Bitboard, move_list: *std.ArrayList(
     var attacks_iter = king_attacks.get(position).intersect(not_us).popLsbIter();
 
     while (attacks_iter.next()) |attack| {
-        try move_list.append(Move{ .from = position, .to = attack, .promote_to = .none });
+        move_list.appendAssumeCapacity(Move{ .from = position, .to = attack, .promote_to = .none });
     }
 
     // TODO: castling
 }
 
 // Pseudo legal movegen
-pub fn movegen(board: *const Board, move_list: *std.ArrayList(Move)) !void {
+pub fn movegen(board: *const Board, allocator: Allocator, move_list: *std.ArrayList(Move)) !void {
     const occupancy = board.side_boards.getPtrConst(.black).union_(board.side_boards.getPtrConst(.white).*);
     const not_us = board.side_boards.getPtrConst(board.side_move).invert();
+
+    try move_list.ensureTotalCapacityPrecise(allocator, 218);
 
     try pawnMovegen(board, occupancy, move_list);
     try knightMovegen(board, not_us, move_list);
@@ -268,60 +271,60 @@ pub fn movegen(board: *const Board, move_list: *std.ArrayList(Move)) !void {
 
 test "pawn tests" {
     var gpa = std.heap.GeneralPurposeAllocator(.{}).init;
-    var list = std.ArrayList(Move).init(gpa.allocator());
+    var list = std.ArrayList(Move).empty;
     var board = try Board.fromFen("4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1");
-    try movegen(&board, &list);
+    try movegen(&board, gpa.allocator(), &list);
     try std.testing.expectEqual(18, list.items.len);
 
-    list.deinit();
-    list = std.ArrayList(Move).init(gpa.allocator());
+    list.deinit(gpa.allocator());
+    list = std.ArrayList(Move).empty;
 
     board = try Board.fromFen("4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 b - - 0 1");
-    try movegen(&board, &list);
+    try movegen(&board, gpa.allocator(), &list);
     try std.testing.expectEqual(18, list.items.len);
 
-    list.deinit();
-    list = std.ArrayList(Move).init(gpa.allocator());
+    list.deinit(gpa.allocator());
+    list = std.ArrayList(Move).empty;
 
     board = try Board.fromFen("2k5/4ppp1/5P2/8/8/8/8/2K5 w - - 0 1");
-    try movegen(&board, &list);
+    try movegen(&board, gpa.allocator(), &list);
     try std.testing.expectEqual(7, list.items.len);
-    list.deinit();
+    list.deinit(gpa.allocator());
 
-    list = std.ArrayList(Move).init(gpa.allocator());
+    list = std.ArrayList(Move).empty;
     board = try Board.fromFen("4k3/8/8/8/5p2/4PPP1/8/4K3 b - - 0 1");
-    try movegen(&board, &list);
+    try movegen(&board, gpa.allocator(), &list);
     try std.testing.expectEqual(7, list.items.len);
-    list.deinit();
+    list.deinit(gpa.allocator());
 
-    list = std.ArrayList(Move).init(gpa.allocator());
+    list = std.ArrayList(Move).empty;
     board = try Board.fromFen("4k3/7P/8/8/8/8/8/4K3 w - - 0 1");
-    try movegen(&board, &list);
+    try movegen(&board, gpa.allocator(), &list);
     try std.testing.expectEqual(9, list.items.len);
-    list.deinit();
+    list.deinit(gpa.allocator());
 }
 
 test "knight tests" {
     var gpa = std.heap.GeneralPurposeAllocator(.{}).init;
-    var list = std.ArrayList(Move).init(gpa.allocator());
+    var list = std.ArrayList(Move).empty;
 
     var board = try Board.fromFen("7k/8/8/4n3/8/8/8/K7 b - - 0 1");
-    try movegen(&board, &list);
+    try movegen(&board, gpa.allocator(), &list);
     try std.testing.expectEqual(11, list.items.len);
 
-    list.deinit();
-    list = std.ArrayList(Move).init(gpa.allocator());
+    list.deinit(gpa.allocator());
+    list = std.ArrayList(Move).empty;
 
     board = try Board.fromFen("7k/8/8/4n3/6p1/6P1/8/K7 b - - 0 1");
-    try movegen(&board, &list);
+    try movegen(&board, gpa.allocator(), &list);
     try std.testing.expectEqual(10, list.items.len);
 
-    list.deinit();
-    list = std.ArrayList(Move).init(gpa.allocator());
+    list.deinit(gpa.allocator());
+    list = std.ArrayList(Move).empty;
 
     board = try Board.fromFen("n6k/8/8/8/8/8/8/K7 b - - 0 1");
-    try movegen(&board, &list);
+    try movegen(&board, gpa.allocator(), &list);
     try std.testing.expectEqual(5, list.items.len);
 
-    list.deinit();
+    list.deinit(gpa.allocator());
 }
