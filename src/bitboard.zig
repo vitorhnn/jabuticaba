@@ -80,6 +80,24 @@ pub const Bitboard = packed struct {
         };
     }
 
+    pub fn popLsbIter(self: Bitboard) LsbIterator {
+        return LsbIterator{ .value = self };
+    }
+
+    pub const LsbIterator = struct {
+        value: Bitboard,
+
+        pub fn next(self: *LsbIterator) ?Position {
+            if (self.value.isEmpty())
+                return null;
+
+            const pos: Position = @enumFromInt(@ctz(self.value.bits));
+            self.value.bits &= self.value.bits - 1;
+
+            return pos;
+        }
+    };
+
     pub fn fileBitboard(file: u6) Bitboard {
         const file1Bits: u64 = 0x101010101010101;
 

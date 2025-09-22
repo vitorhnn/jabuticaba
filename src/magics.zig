@@ -3,6 +3,23 @@ const defs = @import("./defs.zig");
 const Bitboard = @import("./bitboard.zig").Bitboard;
 const Position = defs.Position;
 
+fn generateSlidingAttacks(position: Position, occupied: Bitboard, comptime deltas: []const [2]i8) Bitboard {
+    @setEvalBranchQuota(6000);
+    var rays = Bitboard.init();
+
+    inline for (deltas) |delta| {
+        var delta_pos = position;
+        while (delta_pos.tryOffset(delta[0], delta[1])) |dp| : (delta_pos = dp) {
+            rays = rays.set(dp);
+            if (occupied.get(dp)) {
+                break;
+            }
+        }
+    }
+
+    return rays;
+}
+
 const MagicEntry = struct {
     mask: Bitboard,
     magic: u64,
@@ -16,16 +33,16 @@ const edgesBitboard = Bitboard.fileBitboard(0)
 
 fn getRookBlockers(position: Position) Bitboard {
     @setEvalBranchQuota(2000);
-    const fileBitboard = Bitboard.fileBitboard(position.getFile());
-    const rankBitboard = Bitboard.rankBitboard(position.getRank());
+    const file_bitboard = Bitboard.fileBitboard(position.getFile());
+    const rank_bitboard = Bitboard.rankBitboard(position.getRank());
 
-    const notEdgesBitboard = edgesBitboard.invert();
+    const rank_moves = rank_bitboard.intersect(Bitboard.fileBitboard(0).union_(Bitboard.fileBitboard(7)).invert());
 
-    const notPositionBitboard = Bitboard.init().set(position).invert();
+    const file_moves = file_bitboard.intersect(Bitboard.rankBitboard(0).union_(Bitboard.rankBitboard(7)).invert());
 
-    const moves = fileBitboard.union_(rankBitboard);
+    const moves = rank_moves.union_(file_moves).unset(position);
 
-    return moves.intersect(notEdgesBitboard).intersect(notPositionBitboard);
+    return moves;
 }
 
 // Black magics by Volker Annuss and Niklas Fiekas
@@ -112,22 +129,14 @@ fn genRookMagics() std.EnumArray(Position, MagicEntry) {
 }
 
 fn getBishopBlockers(position: Position) Bitboard {
-    @setEvalBranchQuota(5000);
-    var rays = Bitboard.init();
-
-    const deltas = .{
+    const deltas = [_][2]i8{
         .{ -1, -1 },
         .{ -1, 1 },
         .{ 1, -1 },
         .{ 1, 1 },
     };
 
-    inline for (deltas) |delta| {
-        var delta_pos = position;
-        while (delta_pos.tryOffset(delta[0], delta[1])) |dp| : (delta_pos = dp) {
-            rays = rays.set(dp);
-        }
-    }
+    var rays = generateSlidingAttacks(position, Bitboard.init(), &deltas);
 
     return rays.intersect(edgesBitboard.invert());
 }
@@ -216,8 +225,105 @@ fn genBishopMagics() std.EnumArray(Position, MagicEntry) {
 const rook_magics = genRookMagics();
 const bishop_magics = genBishopMagics();
 
-test "dog" {
+pub fn getRookMoveIndex(position: Position, blockers: Bitboard) usize {
+    const magic = rook_magics.get(position);
+
+    const masked = blockers.union_(magic.mask);
+    const hash = masked.bits *% magic.magic;
+    const index = @as(usize, magic.offset) + (hash >> (64 - 12));
+
+    return index;
+}
+
+fn genHeap() [87988]Bitboard {
+    // yes this is a lot. but it's also a lot of codegen.
+    @setEvalBranchQuota(10000000);
+    var heap = [_]Bitboard{.init()} ** 87988;
+
+    generateRookAttacks(&heap);
+    generateBishopAttacks(&heap);
+
+    return heap;
+}
+
+pub const attacks_heap = genHeap();
+
+fn generateRookAttacks(heap: *[87988]Bitboard) void {
+    const deltas = [_][2]i8{
+        .{ -1, 0 },
+        .{ 0, -1 },
+        .{ 0, 1 },
+        .{ 1, 0 },
+    };
+
     for (std.enums.values(Position)) |position| {
-        std.debug.print("{any}\n", .{bishop_magics.get(position)});
+        const blockers = getRookBlockers(position);
+        var sub_blockers = Bitboard.init();
+
+        while (true) {
+            const attacks = generateSlidingAttacks(position, sub_blockers, &deltas);
+            const index = getRookMoveIndex(position, sub_blockers);
+
+            var entry = &heap[index];
+
+            if (!entry.isEmpty()) {
+                if (attacks.bits != entry.bits) {
+                    @panic("magic collision");
+                }
+            }
+
+            entry.* = attacks;
+
+            sub_blockers = Bitboard.fromBits((sub_blockers.bits -% blockers.bits) & blockers.bits);
+
+            if (sub_blockers.isEmpty()) {
+                break;
+            }
+        }
+    }
+}
+
+pub fn getBishopMoveIndex(position: Position, blockers: Bitboard) usize {
+    const magic = bishop_magics.get(position);
+
+    const masked = blockers.union_(magic.mask);
+    const hash = masked.bits *% magic.magic;
+    const index = @as(usize, magic.offset) + (hash >> (64 - 9));
+
+    return index;
+}
+
+fn generateBishopAttacks(heap: *[87988]Bitboard) void {
+    const deltas = [_][2]i8{
+        .{ -1, -1 },
+        .{ -1, 1 },
+        .{ 1, -1 },
+        .{ 1, 1 },
+    };
+
+    for (std.enums.values(Position)) |position| {
+        const blockers = getBishopBlockers(position);
+        var sub_blockers = Bitboard.init();
+
+        while (true) {
+            const attacks = generateSlidingAttacks(position, sub_blockers, &deltas);
+            const index = getBishopMoveIndex(position, sub_blockers);
+
+            var entry = &heap[index];
+
+            if (!entry.isEmpty()) {
+                if (attacks.bits != entry.bits) {
+                    @panic("magic collision");
+                }
+            }
+
+            entry.* = attacks;
+
+            sub_blockers = Bitboard.fromBits((sub_blockers.bits -% blockers.bits) & blockers.bits);
+
+            if (sub_blockers.isEmpty()) {
+                break;
+            }
+        }
     }
 }
