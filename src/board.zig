@@ -1,11 +1,13 @@
 const std = @import("std");
 const EnumArray = std.enums.EnumArray;
 const Bitboard = @import("./bitboard.zig").Bitboard;
+const movegen = @import("./movegen.zig");
 const defs = @import("./defs.zig");
 
 const Piece = defs.Piece;
 const Side = defs.Side;
 const Position = defs.Position;
+const Move = movegen.Move;
 
 const InvalidFenError = error{
     InvalidPiece,
@@ -148,22 +150,93 @@ pub const Board = struct {
     }
 
     pub fn dump(self: *const Board) void {
-        for (self.side_boards.values) |board| {
-            board.print();
-        }
+        for (std.enums.values(Side)) |side| {
+            std.debug.print("{}\n", .{side});
 
-        for (self.side_piece_boards.get(Side.white).values) |board| {
-            board.print();
-        }
+            self.side_boards.get(side).print();
 
-        for (self.side_piece_boards.get(Side.black).values) |board| {
-            board.print();
+            for (std.enums.values(Piece)) |piece| {
+                std.debug.print("{}\n", .{piece});
+                self.side_piece_boards.getPtrConst(side).getPtrConst(piece).print();
+            }
         }
 
         std.debug.print("to move: {}\n", .{self.side_move});
         std.debug.print("white castle: k {} q {}, black castle: k {} q {}\n", .{ self.castling.white_kingside, self.castling.white_queenside, self.castling.black_kingside, self.castling.black_queenside });
         std.debug.print("en passant: {?}\n", .{self.en_passant});
         std.debug.print("half clock: {}, full clock: {}\n", .{ self.halfmove_clock, self.fullmove_clock });
+    }
+
+    pub fn pieceOn(self: *const Board, position: Position) ?Piece {
+        const white_pieces = self.side_piece_boards.getPtrConst(.white);
+        const black_pieces = self.side_piece_boards.getPtrConst(.black);
+        for (std.enums.values(Piece)) |piece| {
+            if (white_pieces.get(piece).get(position) or black_pieces.get(piece).get(position))
+                return piece;
+        }
+
+        return null;
+    }
+
+    pub noinline fn makeMove(self: Board, move: Move) Board {
+        var next = self;
+        const piece = next.pieceOn(move.from).?;
+        const board = next.side_boards.getPtr(next.side_move);
+
+        next.halfmove_clock += 1;
+
+        if (piece == .pawn) {
+            next.halfmove_clock = 0;
+        }
+
+        board.* = board.unset(move.from).set(move.to);
+
+        const piece_boards = next.side_piece_boards.getPtr(next.side_move);
+        if (move.flags.isPromotion()) {
+            const promo = move.flags.promoPiece();
+
+            const from_bb = piece_boards.getPtr(Piece.pawn);
+            const to_bb = piece_boards.getPtr(promo);
+
+            from_bb.* = from_bb.unset(move.from);
+            to_bb.* = to_bb.set(move.to);
+        } else {
+            const bb = piece_boards.getPtr(piece);
+
+            bb.* = bb.unset(move.from).set(move.to);
+        }
+
+        if (move.flags.isCapture()) {
+            next.halfmove_clock = 0;
+            const opponent = next.side_move.opposite();
+            const op_board = next.side_boards.getPtr(opponent);
+            const op_piece_boards = next.side_piece_boards.getPtr(opponent);
+            if (move.flags != .ep_capture) {
+                const captured_piece = self.pieceOn(move.to).?;
+                const to_bb = op_piece_boards.getPtr(captured_piece);
+                op_board.* = op_board.unset(move.to);
+                to_bb.* = to_bb.unset(move.to);
+            } else {
+                const backwards: i8 = if (next.side_move == .white) -1 else 1;
+                const remove_pos = next.en_passant.?.tryOffset(0, backwards).?;
+
+                const to_bb = op_piece_boards.getPtr(Piece.pawn);
+                to_bb.* = to_bb.unset(remove_pos);
+                op_board.* = op_board.unset(remove_pos);
+            }
+        }
+
+        if (move.flags == .double_push) {
+            const backwards: i8 = if (next.side_move == .white) -1 else 1;
+            next.en_passant = move.to.tryOffset(0, backwards);
+        } else {
+            next.en_passant = null;
+        }
+
+        next.side_move = next.side_move.opposite();
+        next.fullmove_clock += 1;
+
+        return next;
     }
 };
 

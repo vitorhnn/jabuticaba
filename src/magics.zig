@@ -238,7 +238,7 @@ pub fn getRookMoveIndex(position: Position, blockers: Bitboard) usize {
 fn genHeap() [87988]Bitboard {
     // yes this is a lot. but it's also a lot of codegen.
     @setEvalBranchQuota(10000000);
-    var heap = [_]Bitboard{.init()} ** 87988;
+    var heap: [87988]Bitboard = @splat(.init());
 
     generateRookAttacks(&heap);
     generateBishopAttacks(&heap);

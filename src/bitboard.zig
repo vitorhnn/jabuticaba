@@ -20,18 +20,18 @@ pub const Bitboard = packed struct {
 
     pub fn set(self: Bitboard, position: Position) Bitboard {
         var other = self;
-        other.bits |= @as(u64, 1) << @intFromEnum(position);
+        other.bits |= @as(u64, 1) << @backingInt(position);
         return other;
     }
 
     pub fn unset(self: Bitboard, position: Position) Bitboard {
         var other = self;
-        other.bits &= ~(@as(u64, 1) << @intFromEnum(position));
+        other.bits &= ~(@as(u64, 1) << @backingInt(position));
         return other;
     }
 
     pub fn get(self: Bitboard, position: Position) bool {
-        return (self.bits & @as(u64, 1) << @intFromEnum(position)) != 0;
+        return (self.bits & @as(u64, 1) << @backingInt(position)) != 0;
     }
 
     pub fn invert(self: Bitboard) Bitboard {
@@ -52,6 +52,10 @@ pub const Bitboard = packed struct {
         return result;
     }
 
+    pub fn difference(self: Bitboard, other: Bitboard) Bitboard {
+        return Bitboard.fromBits(self.bits & ~other.bits);
+    }
+
     pub fn count(self: Bitboard) u8 {
         return @popCount(self.bits);
     }
@@ -63,21 +67,7 @@ pub const Bitboard = packed struct {
     pub fn lsb(self: Bitboard) ?Position {
         if (self.isEmpty())
             return null;
-        return @enumFromInt(@ctz(self.bits));
-    }
-
-    pub fn popLsb(self: Bitboard) ?struct { bitboard: Bitboard, position: Position } {
-        if (self.isEmpty())
-            return null;
-
-        var result = self;
-
-        const pos: Position = @enumFromInt(@ctz(result.bits));
-        result.bits &= result.bits - 1;
-        return .{
-            .bitboard = result,
-            .position = pos,
-        };
+        return @fromBackingInt(@intCast(@ctz(self.bits)));
     }
 
     pub fn popLsbIter(self: Bitboard) LsbIterator {
@@ -91,7 +81,7 @@ pub const Bitboard = packed struct {
             if (self.value.isEmpty())
                 return null;
 
-            const pos: Position = @enumFromInt(@ctz(self.value.bits));
+            const pos: Position = @fromBackingInt(@intCast(@ctz(self.value.bits)));
             self.value.bits &= self.value.bits - 1;
 
             return pos;
