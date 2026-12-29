@@ -78,7 +78,16 @@ pub fn main(init: std.process.Init) !void {
                 }
             },
             .go => {
-                const best_move = search.search(board);
+                const next = it.next();
+                var depth: u8 = 5;
+                if (next) |subcommand| {
+                    if (std.mem.eql(u8, subcommand, "depth")) {
+                        const depth_str = it.next() orelse continue;
+                        depth = try std.fmt.parseInt(u8, depth_str, 10);
+                    }
+                }
+
+                const best_move = try search.search(stdout, board, depth);
                 var ucibuf: [5]u8 = undefined;
                 const uci = best_move.toUci(&ucibuf);
                 try stdout.print("bestmove {s}\n", .{uci});
