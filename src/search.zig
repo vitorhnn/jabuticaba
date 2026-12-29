@@ -4,16 +4,26 @@ const eval = @import("./eval.zig");
 const movegen = @import("./movegen.zig");
 
 const SearchContext = struct {
-    nodes: u64,
+    nodes: u64 = 0,
+    best_move: movegen.Move = movegen.Move.initInvalid(),
 };
 
 const MATE: i64 = 100_000;
 
-fn negamax(board: Board, depth: u8, ply: u8, ctx: *SearchContext) i64 {
+fn negamax(
+    comptime is_root: bool,
+    board: Board,
+    alpha_in: i64,
+    beta: i64,
+    depth: u8,
+    ply: u8,
+    ctx: *SearchContext,
+) i64 {
     ctx.nodes += 1;
     if (depth == 0)
         return eval.eval(board);
 
+    var alpha = alpha_in;
     var backing_buf: [512]movegen.Move = undefined;
     var moves = std.ArrayList(movegen.Move).initBuffer(&backing_buf);
 
@@ -25,10 +35,18 @@ fn negamax(board: Board, depth: u8, ply: u8, ctx: *SearchContext) i64 {
     for (moves.items) |move| {
         if (board.makeMove(move)) |child_board| {
             legal_moves += 1;
-            const score = -negamax(child_board, depth - 1, ply + 1, ctx);
+            const score = -negamax(false, child_board, -beta, -alpha, depth - 1, ply + 1, ctx);
             if (score > best) {
                 best = score;
+                if (is_root)
+                    ctx.best_move = move;
+
+                if (score > alpha)
+                    alpha = score;
             }
+
+            if (score >= beta)
+                return best;
         }
     }
 
@@ -41,29 +59,13 @@ fn negamax(board: Board, depth: u8, ply: u8, ctx: *SearchContext) i64 {
 }
 
 pub fn search(out: *std.Io.Writer, board: Board, depth: u8) !movegen.Move {
-    var ctx = SearchContext{ .nodes = 0 };
-    var backing_buf: [512]movegen.Move = undefined;
-    var moves = std.ArrayList(movegen.Move).initBuffer(&backing_buf);
-
-    movegen.movegen(&board, &moves);
-
-    var best_move = movegen.Move.initInvalid();
-    var best: i64 = -MATE;
-
-    for (moves.items) |move| {
-        if (board.makeMove(move)) |child_board| {
-            const score = -negamax(child_board, depth - 1, 1, &ctx);
-            if (score > best) {
-                best = score;
-                best_move = move;
-            }
-        }
-    }
+    var ctx = SearchContext{};
+    const best = negamax(true, board, -MATE, MATE, depth, 0, &ctx);
 
     var ucibuf: [5]u8 = undefined;
-    const uci = best_move.toUci(&ucibuf);
+    const uci = ctx.best_move.toUci(&ucibuf);
     try out.print("info depth {} nodes {} score cp {} pv {s}\n", .{ depth, ctx.nodes, best, uci });
     try out.flush();
 
-    return best_move;
+    return ctx.best_move;
 }
