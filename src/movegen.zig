@@ -422,7 +422,7 @@ pub fn movegen(board: *const Board, move_list: *std.ArrayList(Move)) void {
 pub fn isSquareAttacked(board: *const Board, square: Position, attacker: Side) bool {
     const occupancy = board.occupancy();
     const attacker_pawns = board.sidePieceBitboard(attacker, .pawn);
-    if (!pawn_attacks.getPtrConst(attacker.opposite()).get(square).intersect(attacker_pawns).isEmpty())
+    if (!pawn_attacks.getPtrConst(attacker.opposite()).getPtrConst(square).intersect(attacker_pawns).isEmpty())
         return true;
     const attacker_knights = board.sidePieceBitboard(attacker, .knight);
     if (!knight_attacks.get(square).intersect(attacker_knights).isEmpty())
