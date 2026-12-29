@@ -30,6 +30,31 @@ pub const Move = packed struct(u16) {
     to: Position,
     flags: Flags,
 
+    pub fn initInvalid() Move {
+        return .{ .from = .a1, .to = .a1, .flags = @fromBackingInt(0) };
+    }
+
+    pub fn toUci(self: Move, buf: *[5]u8) []const u8 {
+        buf[0] = 'a' + @as(u8, self.from.getFile());
+        buf[1] = '1' + @as(u8, self.from.getRank());
+        buf[2] = 'a' + @as(u8, self.to.getFile());
+        buf[3] = '1' + @as(u8, self.to.getRank());
+
+        if (self.flags.isPromotion()) {
+            buf[4] = switch (self.flags.promoPiece()) {
+                .knight => 'n',
+                .bishop => 'b',
+                .rook => 'r',
+                .queen => 'q',
+                else => unreachable,
+            };
+
+            return buf[0..5];
+        }
+
+        return buf[0..4];
+    }
+
     pub const Flags = enum(u4) {
         quiet = 0b0000,
         double_push = 0b0001,

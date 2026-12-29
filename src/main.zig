@@ -5,12 +5,14 @@ const Position = defs.Position;
 const Bitboard = @import("./bitboard.zig").Bitboard;
 const Board = @import("./board.zig").Board;
 const movegen = @import("./movegen.zig");
+const search = @import("./search.zig");
 
 const Command = enum {
     uci,
     quit,
     isready,
     position,
+    go,
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -74,6 +76,13 @@ pub fn main(init: std.process.Init) !void {
                 while (it.next()) |move_str| {
                     board = applyUciMove(board, move_str) orelse break;
                 }
+            },
+            .go => {
+                const best_move = search.search(board);
+                var ucibuf: [5]u8 = undefined;
+                const uci = best_move.toUci(&ucibuf);
+                try stdout.print("bestmove {s}\n", .{uci});
+                try stdout.flush();
             },
         }
     }
