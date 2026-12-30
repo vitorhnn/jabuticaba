@@ -58,8 +58,18 @@ fn negamax(
     return best;
 }
 
-pub fn search(out: *std.Io.Writer, board: Board, depth: u8) !movegen.Move {
+pub const SearchParams = struct {
+    max_depth: u8 = 5,
+    wtime: u64 = 0,
+    btime: u64 = 0,
+    winc: u64 = 0,
+    binc: u64 = 0,
+    infinite: bool = true,
+};
+
+pub fn search(out: *std.Io.Writer, board: Board, params: *const SearchParams) !movegen.Move {
     var ctx = SearchContext{};
+    const depth = params.max_depth;
     const best = negamax(true, board, -MATE, MATE, depth, 0, &ctx);
 
     var ucibuf: [5]u8 = undefined;

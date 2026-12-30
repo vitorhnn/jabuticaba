@@ -78,16 +78,22 @@ pub fn main(init: std.process.Init) !void {
                 }
             },
             .go => {
-                const next = it.next();
-                var depth: u8 = 5;
-                if (next) |subcommand| {
+                var search_params = search.SearchParams{};
+                while (it.next()) |subcommand| {
                     if (std.mem.eql(u8, subcommand, "depth")) {
-                        const depth_str = it.next() orelse continue;
-                        depth = try std.fmt.parseInt(u8, depth_str, 10);
+                        search_params.max_depth = readFromUciLine(u8, &it) orelse continue;
+                    } else if (std.mem.eql(u8, subcommand, "wtime")) {
+                        search_params.wtime = readFromUciLine(u8, &it) orelse continue;
+                    } else if (std.mem.eql(u8, subcommand, "btime")) {
+                        search_params.btime = readFromUciLine(u8, &it) orelse continue;
+                    } else if (std.mem.eql(u8, subcommand, "winc")) {
+                        search_params.winc = readFromUciLine(u8, &it) orelse continue;
+                    } else if (std.mem.eql(u8, subcommand, "binc")) {
+                        search_params.binc = readFromUciLine(u8, &it) orelse continue;
                     }
                 }
 
-                const best_move = try search.search(stdout, board, depth);
+                const best_move = try search.search(stdout, board, &search_params);
                 var ucibuf: [5]u8 = undefined;
                 const uci = best_move.toUci(&ucibuf);
                 try stdout.print("bestmove {s}\n", .{uci});
@@ -95,6 +101,11 @@ pub fn main(init: std.process.Init) !void {
             },
         }
     }
+}
+
+fn readFromUciLine(comptime T: type, it: *std.mem.TokenIterator(u8, .scalar)) ?T {
+    const next = it.next() orelse return null;
+    return std.fmt.parseInt(u8, next, 10) catch null;
 }
 
 fn applyUciMove(board: Board, move: []const u8) ?Board {
@@ -108,33 +119,33 @@ fn applyUciMove(board: Board, move: []const u8) ?Board {
     const from = Position.fromFileRank(@intCast(from_file), @intCast(from_rank));
     const to = Position.fromFileRank(@intCast(to_file), @intCast(to_rank));
 
-    const maybe_promo = if (move.len == 5) move[4] else null;
+    const maybe_promo_byte = if (move.len == 5) move[4] else null;
+
+    const maybe_promo: ?Piece = if (maybe_promo_byte) |promo_byte|
+        switch (promo_byte) {
+            'q' => Piece.queen,
+            'r' => Piece.rook,
+            'b' => Piece.bishop,
+            'n' => Piece.knight,
+            else => null,
+        }
+    else
+        null;
 
     movegen.movegen(&board, &list);
 
     for (list.items) |candidate| {
         if (candidate.from == from and candidate.to == to) {
             if (maybe_promo) |promo| {
-                const piece: Piece = switch (promo) {
-                    'q' => .queen,
-                    'r' => .rook,
-                    'b' => .bishop,
-                    'n' => .knight,
-                    else => return null,
-                };
-
-                if (candidate.flags.isPromotion() and candidate.flags.promoPiece() == piece) {
-                    if (board.makeMove(candidate)) |next_board| {
-                        return next_board;
-                    }
+                if (!candidate.flags.isPromotion() or candidate.flags.promoPiece() != promo) {
+                    continue;
                 }
-            } else {
-                if (!candidate.flags.isPromotion()) {
-                    if (board.makeMove(candidate)) |next_board| {
-                        return next_board;
-                    }
-                }
+            } else if (candidate.flags.isPromotion()) {
+                continue;
             }
+
+            if (board.makeMove(candidate)) |next_board|
+                return next_board;
         }
     }
 
