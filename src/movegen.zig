@@ -34,6 +34,10 @@ pub const Move = packed struct(u16) {
         return .{ .from = .a1, .to = .a1, .flags = @fromBackingInt(0) };
     }
 
+    pub fn isInvalid(self: Move) bool {
+        return self.from == self.to and self.from == .a1 and self.flags == .quiet;
+    }
+
     pub fn toUci(self: Move, buf: *[5]u8) []const u8 {
         buf[0] = 'a' + @as(u8, self.from.getFile());
         buf[1] = '1' + @as(u8, self.from.getRank());

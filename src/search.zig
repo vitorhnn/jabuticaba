@@ -10,6 +10,15 @@ const SearchContext = struct {
 
 const MATE: i64 = 100_000;
 
+fn move_prev_best_to_front(moves: *std.ArrayList(movegen.Move), ctx: *SearchContext) void {
+    for (moves.items[1..], 1..) |move, idx| {
+        if (move == ctx.best_move) {
+            std.mem.swap(movegen.Move, &moves.items[0], &moves.items[idx]);
+            return;
+        }
+    }
+}
+
 fn negamax(
     comptime is_root: bool,
     board: Board,
@@ -28,6 +37,10 @@ fn negamax(
     var moves = std.ArrayList(movegen.Move).initBuffer(&backing_buf);
 
     movegen.movegen(&board, &moves);
+
+    if (is_root and !ctx.best_move.isInvalid()) {
+        move_prev_best_to_front(&moves, ctx);
+    }
 
     var legal_moves: u32 = 0;
     var best: i64 = -MATE;
@@ -68,14 +81,19 @@ pub const SearchParams = struct {
 };
 
 pub fn search(out: *std.Io.Writer, board: Board, params: *const SearchParams) !movegen.Move {
-    var ctx = SearchContext{};
     const depth = params.max_depth;
-    const best = negamax(true, board, -MATE, MATE, depth, 0, &ctx);
-
     var ucibuf: [5]u8 = undefined;
-    const uci = ctx.best_move.toUci(&ucibuf);
-    try out.print("info depth {} nodes {} score cp {} pv {s}\n", .{ depth, ctx.nodes, best, uci });
-    try out.flush();
+    var ctx = SearchContext{};
+    var best_score: i64 = 0;
+    var i: u8 = 1;
+
+    while (i <= depth) : (i += 1) {
+        best_score = negamax(true, board, -MATE, MATE, i, 0, &ctx);
+
+        const uci = ctx.best_move.toUci(&ucibuf);
+        try out.print("info depth {} nodes {} score cp {} pv {s}\n", .{ i, ctx.nodes, best_score, uci });
+        try out.flush();
+    }
 
     return ctx.best_move;
 }
